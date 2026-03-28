@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <title>RRB NTPC Live Exam</title>
+    <script>
+        window.MathJax = {
+            tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    
+    <style>
+        :root { --blue: #3b5998; --green: #2ecc71; --red: #e74c3c; --purple: #8e44ad; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f0f2f5; overflow: hidden; }
+        header { background: var(--blue); color: white; padding: 12px; display: flex; justify-content: space-between; align-items: center; }
+        .nav { background: #eee; display: flex; border-bottom: 1px solid #ccc; }
+        .nav button { padding: 12px 25px; border: none; background: none; cursor: pointer; font-weight: bold; }
+        .nav button.active { background: white; border-top: 4px solid var(--blue); color: var(--blue); }
+        .container { display: flex; height: 85vh; }
+        .left { flex: 3; background: white; padding: 30px; overflow-y: auto; border-right: 2px solid #ddd; position: relative; }
+        .right { flex: 1; background: white; padding: 15px; }
+        .zoom-wrap { border: 1px solid #eee; display: inline-block; margin: 10px 0; overflow: hidden; background: #fff; border-radius: 5px; }
+        .zoom-img { max-height: 180px; transition: transform 0.1s; transform-origin: top left; cursor: zoom-in; display: block; }
+        .opt-card { display: flex; align-items: center; gap: 15px; margin: 12px 0; padding: 12px; border: 1px solid #eee; border-radius: 8px; cursor: pointer; }
+        .palette { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 20px; }
+        .q-num { height: 40px; border: 1px solid #ccc; display: flex; align-items: center; justify-content: center; cursor: pointer; font-weight: bold; }
+        .answered { background: var(--green) !important; color: white; border-radius: 0 0 15px 15px; }
+        .marked { background: var(--purple) !important; color: white; border-radius: 50%; }
+        .current { border: 3px solid #333; }
+        .footer { position: fixed; bottom: 0; left: 0; width: 75%; background: #f1f1f1; padding: 15px; display: flex; gap: 12px; border-top: 1px solid #ccc; box-sizing: border-box; }
+        .btn { padding: 10px 20px; border: none; cursor: pointer; font-weight: bold; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div style="font-weight:bold;">RRB NTPC CBT PANEL</div>
+    <div id="timer" style="font-size:1.3rem; color: #ffeb3b;">90:00</div>
+</header>
+
+<div class="nav">
+    <button class="active" onclick="setSec('Maths')">Mathematics</button>
+    <button onclick="setSec('Reasoning')">Reasoning</button>
+    <button onclick="setSec('GA')">General Awareness</button>
+</div>
+
+<div class="container">
+    <div class="left">
+        <h3 id="q-label">Question</h3>
+        <div id="q-text" style="font-size: 1.2rem; margin-bottom: 10px;"></div>
+        <div id="q-img-area"></div>
+        <hr>
+        <div id="opts-area"></div>
+        <div class="footer">
+            <button class="btn" style="background:var(--purple); color:white;" onclick="markReview()">Mark for Review</button>
+            <button class="btn" style="background:#ddd;" onclick="clearAns()">Clear Response</button>
+            <button class="btn" style="background:var(--green); color:white;" onclick="saveNext()">Save & Next</button>
+            <button class="btn" style="background:var(--blue); color:white; margin-left:auto;" onclick="finish()">Submit</button>
+        </div>
+    </div>
+    <div class="right">
+        <b>Palette - <span id="sec-title">Maths</span></b>
+        <div class="palette" id="palette"></div>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('ntpc_mega_db')) || [];
+    let curSec = 'Maths'; let curIdx = 0;
+    let answers = {}; let qStatus = {}; let isDone = false;
+
+    function setSec(s) { 
+        if(isDone) return; 
+        curSec = s; curIdx = 0; 
+        document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.innerText.includes(s)));
+        load(); 
+    }
+
+    function load() {
+        const qs = db.filter(q => q.sec === curSec);
+        if(!qs[curIdx]) { 
+            document.getElementById('q-text').innerText = "Is section mein sawal nahi hain."; 
+            document.getElementById('opts-area').innerHTML = "";
+            return; 
+        }
+        const q = qs[curIdx];
+        document.getElementById('q-label').innerText = "Question " + (curIdx + 1);
+        document.getElementById('q-text').innerHTML = q.text; // Math render karne ke liye
+        document.getElementById('q-img-area').innerHTML = q.qImg ? `<div class="zoom-wrap"><img src="${q.qImg}" class="zoom-img" onwheel="zoom(event)"></div>` : "";
+        
+        let h = "";
+        q.opts.forEach((o, i) => {
+            let chk = answers[q.id] == i ? "checked" : "";
+            let img = o.i ? `<div class="zoom-wrap"><img src="${o.i}" class="zoom-img" onwheel="zoom(event)"></div>` : "";
+            h += `<div class="opt-card" onclick="this.querySelector('input').click()">
+                    <input type="radio" name="c" value="${i}" ${chk} onclick="event.stopPropagation()">
+                    <span>${o.t}</span>${img}
+                  </div>`;
+        });
+        document.getElementById('opts-area').innerHTML = h;
+
+        // Force MathJax to re-scan
+        if(window.MathJax) { MathJax.typesetPromise(); }
+        renderPal(qs);
+    }
+
+    function zoom(e) {
+        e.preventDefault();
+        let s = parseFloat(e.target.dataset.scale || 1);
+        s += e.deltaY * -0.001;
+        s = Math.min(Math.max(0.5, s), 4);
+        e.target.style.transform = `scale(${s})`;
+        e.target.dataset.scale = s;
+    }
+
+    document.addEventListener('click', e => { if(e.target.className === 'zoom-img'){ e.target.style.transform="scale(1)"; e.target.dataset.scale=1; }});
+
+    function saveNext() {
+        const qs = db.filter(q => q.sec === curSec);
+        const sel = document.querySelector('input[name="c"]:checked');
+        if(sel) { 
+            answers[qs[curIdx].id] = sel.value; 
+            qStatus[qs[curIdx].id] = 'answered'; 
+            if(curIdx < qs.length - 1) curIdx++;
+            load();
+        } else alert("Kripya ek option chunein!");
+    }
+
+    function markReview() {
+        const qs = db.filter(q => q.sec === curSec);
+        const sel = document.querySelector('input[name="c"]:checked');
+        if(sel) answers[qs[curIdx].id] = sel.value;
+        qStatus[qs[curIdx].id] = 'marked';
+        if(curIdx < qs.length - 1) curIdx++;
+        load();
+    }
+
+    function clearAns() {
+        const qs = db.filter(q => q.sec === curSec);
+        delete answers[qs[curIdx].id]; delete qStatus[qs[curIdx].id];
+        load();
+    }
+
+    function renderPal(qs) {
+        const p = document.getElementById('palette'); p.innerHTML = "";
+        qs.forEach((q, i) => {
+            let d = document.createElement('div');
+            d.className = `q-num ${i===curIdx?'current':''} ${qStatus[q.id]||''}`;
+            d.innerText = i+1;
+            d.onclick = () => { curIdx = i; load(); };
+            p.appendChild(d);
+        });
+    }
+
+    function finish() { if(confirm("Submit?")) process(); }
+
+    function process() {
+        if(isDone) return; isDone = true;
+        let score = 0;
+        db.forEach(q => { if(answers[q.id] !== undefined && answers[q.id] == q.ans) score++; });
+        document.body.innerHTML = `<div style="text-align:center; padding:100px;"><h1>Submitted!</h1><h2>Score: ${score} / ${db.length}</h2><button onclick="location.reload()">Restart</button></div>`;
+    }
+
+    let t = 5400;
+    setInterval(() => {
+        let m = Math.floor(t/60), s = t%60;
+        document.getElementById('timer').innerText = `${m}:${s<10?'0'+s:s}`;
+        if(t <= 0) process(); else t--;
+    }, 1000);
+
+    load();
+</script>
+</body>
+</html>

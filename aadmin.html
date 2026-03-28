@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gyan Quiz - Ultimate Admin</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    
+    <style>
+        :root { 
+            --primary: #6366f1; --secondary: #a855f7; --accent: #10b981;
+            --dark: #0f172a; --bg: #f8fafc; --white: #ffffff;
+        }
+
+        * { box-sizing: border-box; font-family: 'Poppins', sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background: var(--bg); margin: 0; padding-bottom: 100px; color: var(--dark); overflow-x: hidden; }
+
+        /* --- Animated Header --- */
+        .header { 
+            background: linear-gradient(135deg, var(--dark) 0%, var(--primary) 100%);
+            color: white; padding: 40px 20px; text-align: center;
+            border-bottom-left-radius: 40px; border-bottom-right-radius: 40px;
+            box-shadow: 0 15px 35px rgba(99, 102, 241, 0.2);
+        }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px; }
+        .stat-card { 
+            background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px);
+            padding: 15px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.2);
+        }
+        .stat-val { font-size: 1.8rem; font-weight: 800; display: block; color: #fff; }
+        .stat-lbl { font-size: 0.75rem; opacity: 0.8; text-transform: uppercase; }
+
+        /* --- Content Layout --- */
+        .container { padding: 20px; max-width: 600px; margin: auto; }
+        .card { 
+            background: var(--white); border-radius: 28px; padding: 25px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.04); margin-bottom: 20px;
+            border: 1px solid #f1f5f9; animation: slideUp 0.5s ease;
+        }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- Form Elements --- */
+        input, select { 
+            width: 100%; padding: 15px; margin: 10px 0; border-radius: 18px; 
+            border: 2px solid #f1f5f9; outline: none; transition: 0.3s;
+        }
+        input:focus { border-color: var(--primary); }
+        .opt-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        
+        .btn-main { 
+            background: linear-gradient(to right, var(--primary), var(--secondary));
+            color: white; border: none; padding: 18px; border-radius: 20px;
+            font-weight: 700; cursor: pointer; width: 100%; margin-top: 10px;
+        }
+
+        /* --- Animated Bottom Nav --- */
+        .bottom-nav { 
+            position: fixed; bottom: 15px; left: 15px; right: 15px;
+            background: var(--dark); border-radius: 25px; height: 75px;
+            display: flex; align-items: center; justify-content: space-around;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3); z-index: 1000;
+        }
+        .nav-item { 
+            display: flex; flex-direction: column; align-items: center; 
+            color: #64748b; background: none; border: none; cursor: pointer; transition: 0.4s;
+        }
+        .nav-item.active { color: var(--white); }
+        .nav-item.active span:first-child { transform: translateY(-8px) scale(1.2); color: var(--primary); }
+        .nav-icon { font-size: 1.5rem; transition: 0.4s; }
+        .nav-text { font-size: 0.7rem; font-weight: 600; }
+
+        /* --- List Styles --- */
+        .list-item { 
+            display: flex; justify-content: space-between; align-items: center;
+            background: #fff; padding: 15px; border-radius: 20px; margin-bottom: 10px;
+            border: 1px solid #eee;
+        }
+        .icon-btn { border: none; padding: 8px 12px; border-radius: 12px; cursor: pointer; }
+
+        #screen-add, #screen-view, #screen-users, #screen-login { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="screen-login" style="display: block;">
+        <div class="header"><h1>Admin Login</h1></div>
+        <div class="container">
+            <div class="card">
+                <input type="password" id="pass" placeholder="Enter Admin Password">
+                <button class="btn-main" onclick="login()">Open Dashboard</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="main-ui" style="display: none;">
+        <div class="header">
+            <h2 id="head-title">Dashboard</h2>
+            <div class="stats-grid">
+                <div class="stat-card"><span class="stat-val" id="s-online">0</span><span class="stat-lbl">Online 🟢</span></div>
+                <div class="stat-card"><span class="stat-val" id="s-users">0</span><span class="stat-lbl">Students 👥</span></div>
+            </div>
+        </div>
+
+        <div id="screen-add" class="container">
+            <div class="card" style="border: 2px dashed var(--primary); background: #f0f4ff;">
+                <h3 style="margin:0 0 10px 0;">📤 Bulk Upload (Excel/CSV)</h3>
+                <input type="file" id="csvFile" accept=".csv" style="border:none; padding:5px;">
+                <button class="btn-main" onclick="uploadCSV()" style="background:var(--dark);">Upload All</button>
+                <div id="up-status" style="font-size:0.8rem; margin-top:10px;"></div>
+            </div>
+
+            <div class="card">
+                <h3 id="form-mode">➕ Manual Add</h3>
+                <input type="hidden" id="edit-key">
+                <input type="text" id="q" placeholder="Question Text">
+                <div class="opt-row"><input type="radio" name="c" value="0" checked><input type="text" id="o0" placeholder="Option 1"></div>
+                <div class="opt-row"><input type="radio" name="c" value="1"><input type="text" id="o1" placeholder="Option 2"></div>
+                <div class="opt-row"><input type="radio" name="c" value="2"><input type="text" id="o2" placeholder="Option 3"></div>
+                <div class="opt-row"><input type="radio" name="c" value="3"><input type="text" id="o3" placeholder="Option 4"></div>
+                <select id="cat"><option value="GK">GK</option><option value="Science">Science</option><option value="History">History</option><option value="Polity">Polity</option></select>
+                <button class="btn-main" id="save-btn" onclick="saveQ()">Save Question</button>
+                <button class="btn-main" id="update-btn" style="display:none; background:var(--accent);" onclick="saveQ(true)">Update Question</button>
+            </div>
+        </div>
+
+        <div id="screen-view" class="container">
+            <h3>All Questions</h3>
+            <div id="q-list"></div>
+        </div>
+
+        <div id="screen-users" class="container">
+            <h3>Student Ranks</h3>
+            <div id="u-list"></div>
+        </div>
+
+        <nav class="bottom-nav">
+            <button class="nav-item active" onclick="show('add', 0)">
+                <span class="nav-icon">➕</span><span class="nav-text">Add</span>
+            </button>
+            <button class="nav-item" onclick="show('view', 1)">
+                <span class="nav-icon">📂</span><span class="nav-text">Bank</span>
+            </button>
+            <button class="nav-item" onclick="show('users', 2)">
+                <span class="nav-icon">🏆</span><span class="nav-text">Users</span>
+            </button>
+        </nav>
+    </div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, push, onValue, remove, set, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyCh0tqMiTXliCGVj6kav7k1AjGKoekNqfI",
+        authDomain: "myquizapp-159dc.firebaseapp.com",
+        projectId: "myquizapp-159dc",
+        databaseURL: "https://myquizapp-159dc-default-rtdb.firebaseio.com/",
+        appId: "1:731901127533:web:84dd28b7dc36cb24f84864"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // --- Login ---
+    window.login = () => {
+        if(document.getElementById('pass').value === "admin123") {
+            document.getElementById('screen-login').style.display = 'none';
+            document.getElementById('main-ui').style.display = 'block';
+            show('add', 0);
+            trackStats();
+        } else alert("Wrong Password!");
+    };
+
+    function trackStats() {
+        onValue(ref(db, 'online_users'), (s) => document.getElementById('s-online').innerText = s.size || 0);
+        onValue(ref(db, 'users'), (s) => document.getElementById('s-users').innerText = s.size || 0);
+    }
+
+    // --- Navigation ---
+    window.show = (screen, idx) => {
+        ['add','view','users'].forEach(s => document.getElementById('screen-'+s).style.display = 'none');
+        document.getElementById('screen-'+screen).style.display = 'block';
+        const items = document.querySelectorAll('.nav-item');
+        items.forEach(it => it.classList.remove('active'));
+        items[idx].classList.add('active');
+        if(screen === 'view') loadQs();
+        if(screen === 'users') loadUsers();
+    };
+
+    // --- Bulk Upload CSV ---
+    window.uploadCSV = () => {
+        const file = document.getElementById('csvFile').files[0];
+        const status = document.getElementById('up-status');
+        if(!file) return alert("Select File First!");
+
+        Papa.parse(file, {
+            header: true, skipEmptyLines: true,
+            complete: function(res) {
+                res.data.forEach(r => {
+                    const qData = { q: r.q, options: [r.o0, r.o1, r.o2, r.o3], a: r.a, cat: r.cat || "GK" };
+                    if(qData.q) push(ref(db, 'questions'), qData);
+                });
+                status.innerHTML = "<b style='color:green'>Success! Questions Uploaded.</b>";
+            }
+        });
+    };
+
+    // --- Single Question Save/Edit ---
+    window.saveQ = (isUpd = false) => {
+        const qD = {
+            q: document.getElementById('q').value,
+            options: [0,1,2,3].map(i => document.getElementById('o'+i).value),
+            cat: document.getElementById('cat').value
+        };
+        qD.a = qD.options[document.querySelector('input[name="c"]:checked').value];
+
+        if(isUpd) {
+            set(ref(db, `questions/${document.getElementById('edit-key').value}`), qD).then(() => { alert("Updated!"); location.reload(); });
+        } else {
+            push(ref(db, 'questions'), qD).then(() => { alert("Saved!"); location.reload(); });
+        }
+    };
+
+    window.editQ = (k, d) => {
+        show('add', 0);
+        document.getElementById('form-mode').innerText = "🔄 Edit Question";
+        document.getElementById('edit-key').value = k;
+        document.getElementById('q').value = d.q;
+        d.options.forEach((v, i) => {
+            document.getElementById('o'+i).value = v;
+            if(v === d.a) document.querySelectorAll('input[name="c"]')[i].checked = true;
+        });
+        document.getElementById('save-btn').style.display = 'none';
+        document.getElementById('update-btn').style.display = 'block';
+    };
+
+    function loadQs() {
+        onValue(ref(db, 'questions'), (snap) => {
+            const list = document.getElementById('q-list'); list.innerHTML = "";
+            snap.forEach(c => {
+                const q = c.val();
+                list.innerHTML += `<div class="list-item">
+                    <div><b>${q.q}</b><br><small>${q.cat}</small></div>
+                    <div>
+                        <button class="icon-btn" style="background:#eef2ff; color:blue;" onclick='editQ("${c.key}", ${JSON.stringify(q)})'>✏️</button>
+                        <button class="icon-btn" style="background:#fee2e2; color:red;" onclick="del('questions/${c.key}')">🗑️</button>
+                    </div>
+                </div>`;
+            });
+        });
+    }
+
+    function loadUsers() {
+        onValue(ref(db, 'leaderboard'), (snap) => {
+            const list = document.getElementById('u-list'); list.innerHTML = "";
+            let users = []; snap.forEach(c => users.push({k: c.key, ...c.val()}));
+            users.sort((a,b) => b.score - a.score).forEach((u, i) => {
+                list.innerHTML += `<div class="list-item">
+                    <div><b>#${i+1} ${u.name}</b><br><small>Score: ${u.score}</small></div>
+                    <button class="icon-btn" style="background:#fee2e2; color:red;" onclick="del('leaderboard/${u.k}')">🗑️</button>
+                </div>`;
+            });
+        });
+    }
+
+    window.del = (p) => confirm("Delete permanently?") && remove(ref(db, p));
+
+</script>
+</body>
+</html>
